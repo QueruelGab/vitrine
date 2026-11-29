@@ -81,7 +81,7 @@ h3.s{font-size:1.2rem;margin:1rem 0 .3rem}
 </head>
 <body>
 <header>
-  <h1>Ma vitrine <small style="font:400 .75rem Barlow,sans-serif;color:var(--mute)">v14</small></h1>
+  <h1>Ma vitrine <small style="font:400 .75rem Barlow,sans-serif;color:var(--mute)">v16</small></h1>
   <input class="search" id="q" type="search" placeholder="Rechercher dans cette collection…" aria-label="Rechercher">
   
   <button id="acc">Compte</button>
@@ -91,7 +91,7 @@ h3.s{font-size:1.2rem;margin:1rem 0 .3rem}
 </header>
 <nav class="tabs" id="tabs"></nav>
 <main>
-  <div class="tools"><button class="p" id="add">+ Ajouter un élément</button><label class="sortl">Trier par <select id="sortk"></select></label><button id="sortd" aria-label="Inverser l’ordre">↑</button><button id="fbtn" aria-expanded="false">Filtres</button><span class="sp"></span><div id="mgmt"></div></div>
+  <div class="tools"><button class="p" id="add">+ Ajouter un élément</button><label class="sortl">Trier par <select id="sortk"></select></label><button id="sortd" aria-label="Inverser l’ordre">↑</button><button id="fbtn" aria-expanded="false">Filtres</button><button id="bulk">Modifier en lot</button><span class="sp"></span><div id="mgmt"></div></div>
   <section class="fpanel" id="fpanel" hidden></section>
   <p class="stats" id="stats"></p>
   <div class="shelf" id="shelf"></div>
@@ -130,6 +130,10 @@ h3.s{font-size:1.2rem;margin:1rem 0 .3rem}
   </div>
 </dialog>
 
+<dialog id="dlg5" style="width:min(560px,94vw)">
+  <div class="dh"><h2>Modifier en lot</h2></div>
+  <div id="bulkb" style="padding:1rem 1.1rem;max-height:72vh;overflow:auto"></div>
+</dialog>
 <dialog id="dlg4" style="width:min(480px,94vw)">
   <div class="dh"><h2>Compte et synchronisation</h2></div>
   <div id="accb" style="padding:1rem 1.1rem"></div>
@@ -330,7 +334,7 @@ function render(){
     var d=typeof x.r==="number"?x.r-y.r:String(x.r).localeCompare(String(y.r),"fr",{numeric:true});
     if(d===0&&x.t!=null)d=x.t.localeCompare(y.t,"fr");
     if(d===0)return (a.title||"").localeCompare(b.title||"","fr");
-    return d*s.dir});
+    return d*s.dir});LV=list;
   var tot=0,hasP=false;c.fields.forEach(function(f){if(f.type==="price"){hasP=true;c.items.forEach(function(i){tot+=parseFloat(String(i.values[f.id]||"").replace(",","."))||0})}});
   var n=c.items.length;
   $("stats").textContent=n+" élément"+(n>1?"s":"")+(q||nAct(c)?" · "+list.length+" résultat"+(list.length>1?"s":""):"")+(hasP&&tot?" · total des prix "+tot.toFixed(2).replace(".",",")+" €":"");
@@ -374,7 +378,7 @@ function buildForm(){
     el.dataset.f=d.id;el.value=v;put(d.label,el);
   });
   var s=document.createElement("select");s.dataset.k="state";var o=sts().slice();if(cur.state&&o.indexOf(cur.state)<0)o.push(cur.state);
-  o.forEach(function(x){s.appendChild(new Option(x,x))});s.value=cur.state||o[0];put("État",s,1);
+  if(!cur.state)s.appendChild(new Option("— à renseigner —",""));o.forEach(function(x){s.appendChild(new Option(x,x))});s.value=cur.state||"";put("État",s,1);
   var n=document.createElement("textarea");n.rows=2;n.dataset.k="notes";n.value=cur.notes||"";put("Remarques",n,1);
 }
 function imgObj(){return cur.images.filter(function(i){return i.id===curImg})[0]}
@@ -492,6 +496,33 @@ $("file").onchange=function(e){var f=e.target.files[0];e.target.value="";if(!f)r
     }else{var arr=Array.isArray(j)?j:j.items;if(!Array.isArray(arr))throw 0;var c=steelCol(arr);c.name="Steelbooks (import)";normalize(c);data.collections.push(c);add=arr.length}
     persist();renderAll();ask(add+" élément(s) importé(s).",{info:1})}catch(x){ask("Fichier invalide : choisissez un export de cette application.",{info:1})}};
   r.readAsText(f)};
+
+/* ---- modification en lot (éléments affichés) ---- */
+var LV=[];
+function applyBulk(list,ch){var n=0;
+  list.forEach(function(it){var t=false;
+    Object.keys(ch).forEach(function(k){var v=ch[k];if(v==="")return;
+      if(k==="state")it.state=v;else if(k==="notes")it.notes=v;else{it.values=it.values||{};it.values[k]=v}t=true});
+    if(t)n++});return n}
+$("bulk").onclick=function(){drawBulk();$("dlg5").showModal()};
+function drawBulk(){
+  var c=col(),b=$("bulkb"),ch={};b.innerHTML="";
+  var st="width:100%;padding:.4rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)";
+  var p=document.createElement("p");p.className="mute";p.style.marginTop="0";
+  p.textContent="Les changements s’appliquent aux "+LV.length+" élément(s) actuellement affichés dans cet onglet (recherche et filtres compris). Les champs laissés sur « — ne pas changer — » ne sont pas touchés.";b.appendChild(p);
+  function row(label,el){var d=document.createElement("div");d.style.margin="0 0 .7rem";var l=document.createElement("label");l.textContent=label;l.appendChild(el);d.appendChild(l);b.appendChild(d)}
+  function sel(opts,key){var s=document.createElement("select");s.style.cssText=st;s.appendChild(new Option("— ne pas changer —",""));opts.forEach(function(o){s.appendChild(new Option(o,o))});s.onchange=function(){ch[key]=s.value};return s}
+  function inp(key,type){var i=document.createElement("input");i.style.cssText=st;i.placeholder="— ne pas changer —";if(type)i.type=type;i.oninput=function(){ch[key]=i.value};return i}
+  row("État",sel(sts(),"state"));
+  c.fields.forEach(function(f){if(f.type==="multi")return;row(f.label,f.type==="list"?sel(f.options||[],f.id):inp(f.id,f.type==="date"?"date":""))});
+  row("Remarques (remplace le texte existant)",inp("notes"));
+  var r=document.createElement("div");r.className="row";
+  var ok=document.createElement("button");ok.className="p";ok.textContent="Appliquer";
+  ok.onclick=function(){var cnt=Object.keys(ch).filter(function(k){return ch[k]!==""}).length;
+    if(!LV.length||!cnt){ask(!LV.length?"Aucun élément affiché.":"Aucune modification choisie.",{info:1});return}
+    ask("Modifier "+cnt+" champ(s) sur "+LV.length+" élément(s) ?",{ok:"Appliquer"}).then(function(y){if(!y)return;applyBulk(LV,ch);Store.save();$("dlg5").close();renderAll()})};
+  var no=document.createElement("button");no.textContent="Annuler";no.onclick=function(){$("dlg5").close()};
+  r.appendChild(ok);r.appendChild(no);b.appendChild(r)}
 
 /* ---- compte et synchronisation (Supabase) ---- */
 var SB_URL="https://fnhytdiiihwstswlyyhg.supabase.co",SB_KEY="sb_publishable_y3oFCPKS-Pm49cMZ6iUrHA_NbHlalRN";
